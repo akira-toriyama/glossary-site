@@ -254,7 +254,7 @@ form is a pure white Surface card on the Neutral ground, with a 1px `--line` bor
 
 There are two subtle shadows:
 
-- **Shadow SM** `0 1px 2px rgba(0,0,0,0.04)`: a very faint contact shadow.
+- **Shadow SM** `0 1px 2px rgba(0,0,0,0.04)`: a very faint contact shadow. No selector uses it.
 - **Shadow MD** `0 1px 2px rgba(0,0,0,0.05), 0 4px 12px rgba(0,0,0,0.06)`: a soft lift in two layers,
   for the sidebar and preview cards.
 

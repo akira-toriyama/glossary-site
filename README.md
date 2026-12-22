@@ -69,7 +69,7 @@ The glossary is Markdown, with optional YAML frontmatter.
 | `since:: 1.2` | Version label |
 | `deprecated:: true`, or a reason | Deprecated label |
 | `related:: [[A]], [[B]]` | Related entries |
-| `mermaid` code block outside an entry | Diagram, shown with the section's overview |
+| `mermaid` code block outside an entry | Diagram in the section's overview; a section without overview text does not show it |
 
 ## How it works
 
