@@ -3,5 +3,4 @@ cmdk
 Consolas
 Kbd
 Menlo
-wcagNotes
 Yu
