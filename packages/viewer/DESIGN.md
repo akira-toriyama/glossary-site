@@ -2,10 +2,10 @@
 version: alpha
 name: Glossary Viewer — Zinc & Amber
 description: >-
-  wand 家系(wand / canon / facet / glance / perch / eventfx / dotfiles)の
-  用語集から各リポ専用の静的 SPA を生成する共有 viewer の共通ビジュアル identity。
-  明テーマを基調に、zinc(無彩のグレースケール)+ indigo accent + amber の
-  注意色で構成する。値は packages/viewer/src/styles.css の実装から抽出。
+  The visual identity of the shared viewer that generates a static site from
+  each repository's glossary. A light theme built from zinc (a neutral
+  grayscale), an indigo accent and an amber warning color. The values are taken
+  from the implementation in packages/viewer/src/styles.css.
 colors:
   primary: "#4f46e5"
   primary-bg: "#eef2ff"
@@ -149,162 +149,168 @@ components:
 
 # DESIGN.md — Glossary Viewer
 
-これは **wand 家系**(wand / canon / facet / glance / perch / eventfx / dotfiles)の
-用語集から各リポジトリ専用の静的 SPA を生成する**共有 viewer** の共通ビジュアル
-identity である。各リポの glossary サイトはこの 1 つの viewer から生成されるため、
-本 DESIGN.md は家系“全部”の glossary サイトに等しく適用される単一の正本となる。
+This is the visual identity of the **shared viewer** that generates a static site from each
+repository's glossary. Every glossary site comes from this one viewer, so this file is the single
+source for the look of all of them. The [README](../../README.md) lists the sites.
 
-この文書は新しいデザインの提案ではなく、`packages/viewer/src/styles.css` に
-すでに実装されている見た目を写し取ったものである。token の値はすべて実 CSS
-(`:root` の CSS 変数および各セレクタの実値)から厳密に抽出している。
+It proposes no new design. It records the look that `packages/viewer/src/styles.css` implements, and
+every token value is taken from that file: from the CSS variables in `:root` and from the values in
+the selectors.
 
 ## Overview
 
-glossary viewer は「読むための道具」であり、装飾より**可読性と検索の速さ**を
-最優先する。中立的で静かな明テーマ(off-white の地に zinc グレースケール)を地色とし、
-唯一のブランド accent である indigo を「操作・現在地・リンク」にだけ使う。amber 系は
-「注意・非推奨・ハイライト」専用で、それ以外には登場しない。
+The glossary viewer is a tool for reading. **Legibility and fast search** come before decoration. The
+base is a quiet, neutral light theme: a zinc grayscale on an off-white ground. Indigo, the only brand
+accent, marks actions, the current position and links, and nothing else. Amber marks warnings,
+deprecated terms and highlights, and appears nowhere else.
 
-人格は **engineered / quiet / dense**。ターミナル風の等幅フォントを用語・検索・
-ラベルに使い、技術ドキュメントとしての精密さを出す一方、本文は OS の system sans
-で長文の読みやすさを確保する。家系のどのリポの用語集でも見た目が完全に揃うことで、
-「これは同じ家族の道具だ」という一貫した信頼感を与えることを狙う。
+The character is **engineered / quiet / dense**. Terms, search and labels use a terminal-like
+monospace font, which gives the precision of technical documentation. Body text uses the operating
+system's sans font, which keeps long text readable. The look is identical for every repository's
+glossary, so that the sites read as tools of one family.
 
-レイアウトは左に検索パレット(cmdk)、右にプレビューの 2 ペイン構成。情報密度は高め
-だが、余白とカード境界で領域を明確に分け、圧迫感を避ける。
+The layout has two panes: the search palette (cmdk) on the left and the preview on the right.
+Information is dense, but whitespace and card borders separate the areas and keep the page from
+feeling cramped.
 
-なお実装には `prefers-color-scheme: dark` の暗テーマも併存するが、本 identity の
-基調は**明テーマ**であり、token の正準値は明テーマ側を採用する(暗テーマは同じ役割を
-保ったままの自動反転として扱う)。
+The implementation also has a dark theme, under `prefers-color-scheme: dark`. The identity is based on
+the **light theme**, and the token values here are the light ones. The dark theme is an automatic
+inversion in which every color keeps its role.
 
 ## Colors
 
-パレットは高コントラストの zinc 無彩スケールを土台に、単一の indigo accent と
-amber の注意色を載せる構成。
+The palette is a high-contrast, neutral zinc scale with a single indigo accent and an amber warning
+color.
 
-- **Primary / Indigo (#4f46e5):** 唯一のブランド accent。リンク、選択中の項目、
-  現在地、フォーカスリング、`since` chip など「操作と現在地」だけに使う。塗りの上の
-  文字は **Primary FG (#ffffff)**、淡い面は **Primary BG (#eef2ff)** を使う。
-- **Secondary / Zinc (#71717a):** メタ情報・キャプション・プレースホルダ・
-  非アクティブなラベル等の控えめなテキスト(`--dim`)。
-- **Neutral (#f7f7f5):** すべてのページの地色となる、わずかに暖色寄りの off-white。
-  純白を避けることで紙のような落ち着きを出す(`--bg`)。
-- **Surface (#ffffff):** ヘッダー・サイドバー・プレビューなどカード面の純白
-  (`--card`)。地色 Neutral との明度差だけで面の階層を作る。
-- **On-surface (#18181b):** 本文の標準テキスト(`--fg`)。
-- **On-surface Strong (#0a0a0b):** 見出し・強調語の最も濃い zinc(`--fg-strong`)。
-- **Line (#e4e4e7) / Line Strong (#d4d4d8):** カード境界・区切り線・スクロールバー。
-  影に頼らず線で領域を仕切る(`--line` / `--line-strong`)。
-- **Highlight (#fef3c7 / #78350f):** 検索ヒット等のテキストハイライト(amber 系の
-  地に濃い茶の文字)。
-- **Warn (bg #fef3c7 / line #f59e0b / fg #92400e):** 「非推奨」「Don't call it」
-  「警告」専用の amber。chip・コールアウト・取り消し線の色に使う。
-- **Code (bg #f1f3f5 / fg #1f1f23):** インラインコード・tag chip の地と文字。
+- **Primary / Indigo (#4f46e5):** the only brand accent. It is used only for actions and the current
+  position: links, the selected item, the focus ring and the `since` chip. Text on an indigo fill
+  is **Primary FG (#ffffff)**, and pale indigo surfaces are **Primary BG (#eef2ff)**.
+- **Secondary / Zinc (#71717a):** subdued text such as metadata, captions, placeholders and inactive
+  labels (`--dim`).
+- **Neutral (#f7f7f5):** the ground of every page, a slightly warm off-white. Avoiding pure white
+  gives it the calm of paper (`--bg`).
+- **Surface (#ffffff):** the pure white of cards: header, sidebar and preview (`--card`). The
+  difference in lightness from Neutral is what separates the layers.
+- **On-surface (#18181b):** standard body text (`--fg`).
+- **On-surface Strong (#0a0a0b):** the darkest zinc, for headings and emphasized words
+  (`--fg-strong`).
+- **Line (#e4e4e7) / Line Strong (#d4d4d8):** card borders, dividers and scrollbars. Lines divide the
+  areas, not shadows (`--line` / `--line-strong`).
+- **Highlight (#fef3c7 / #78350f):** dark brown text on amber, reserved for text highlights such as
+  search hits (`--hl-bg` / `--hl-fg`). No selector uses these two variables.
+- **Warn (bg #fef3c7 / line #f59e0b / fg #92400e):** amber reserved for deprecated terms, "Don't call
+  it" and warnings. It colors chips, callouts and the strikethrough.
+- **Code (bg #f1f3f5 / fg #1f1f23):** ground and text of inline code. The ground is also that of the
+  tag chip.
 
-WCAG コントラストの注意点は本文末尾の Do's and Don'ts と、PR の wcagNotes に
-記録する。ブランド色(indigo / amber)の値は viewer の既存実装に合わせて固定し、
-本 DESIGN.md では変更しない。
+The brand colors (indigo and amber) are fixed to the values in the viewer's implementation, and this
+file does not change them. The contrast ratios to watch are at the end of
+[Do's and Don'ts](#dos-and-donts).
 
 ## Typography
 
-2 系統のフォントを役割で使い分ける。
+Two font families are used, each for its own role.
 
-- **等幅(ui-monospace 系):** 用語名・見出し・検索入力・各種ラベル・chip・kbd・
-  グラフのノードなど、「技術的・構造的な要素」すべて。SFMono → Menlo → Consolas
-  の OS フォールバックで、ターミナル由来の精密な印象を出す。
-- **System sans(-apple-system 系):** 本文の散文。日本語は Hiragino Sans / Yu Gothic
-  にフォールバックし、`font-feature-settings: "palt"` で約物を詰めて和文の読みやすさを
-  確保する。
+- **Monospace (`ui-monospace` stack):** every technical or structural element: terms, headings, the
+  search input, labels, chips, `kbd` and graph nodes. It falls back through `SFMono-Regular`, Menlo and
+  Consolas.
+- **System sans (`-apple-system` stack):** body prose. Japanese falls back to Hiragino Sans and Yu
+  Gothic, and `font-feature-settings: "palt"` tightens punctuation to make Japanese text easier to
+  read.
 
-代表レベル:
+The levels:
 
-- **Headline (Entry, 28px / 700, 等幅):** プレビュー先頭の用語見出し。`letter-spacing
-  -0.01em`、長い識別子のため `word-break` 前提。
-- **Headline (App, 15px / 600, sans):** ヘッダーのサイト名。
-- **Body (14px / 1.55, sans):** 本文標準。`palt` 有効。
-- **Body Small (13px, sans):** 補助本文・related・empty 表示。
-- **Search Input (15px / 1.4, 等幅):** cmdk の検索ボックス。caret は indigo。
-- **Item Term (13px / 600, 等幅):** 検索結果の用語名。
-- **Label Caps (11px / 600, 等幅, letter-spacing 0.05em, uppercase):** セクション
-  ラベル・グループ見出し。大文字+字間広めで「機械的な小見出し」を表す。
-- **Label Chip (11px, 等幅):** stat / tag / since / deprecated の各 chip。
-- **Label Kbd (10px, 等幅):** キーボードショートカット表示。
+- **Headline (Entry, 28px / 700, monospace):** the term at the top of the preview. `letter-spacing`
+  is -0.01em, and `word-break` is set because identifiers can be long.
+- **Headline (App, 15px / 600, sans):** the site name in the header.
+- **Body (14px / 1.55, sans):** standard body text, with `palt` on.
+- **Body Small (13px, sans):** secondary text, related terms and the empty state.
+- **Search Input (15px / 1.4, monospace):** the cmdk search box. The caret is indigo.
+- **Item Term (13px / 600, monospace):** the term in a search result.
+- **Label Caps (11px / 600, monospace, letter-spacing 0.05em, uppercase):** section labels. Uppercase
+  with wide spacing reads as a small, mechanical heading. Group headings in the search list have the
+  same style at 10px.
+- **Label Chip (11px, monospace):** the stat, tag, since and deprecated chips.
+- **Label Kbd (10px, monospace):** keyboard shortcuts.
 
 ## Layout
 
-ヘッダー / 本体 / フッターの縦 3 段(`grid-template-rows: auto 1fr auto`、全高
-`100vh`)を基本骨格とする。本体は **サイドバー 380px + 残り 1fr** の 2 カラム
-グリッドで、検索パレットとプレビューを並べる。
+The page is three rows, header, main area and footer (`grid-template-rows: auto 1fr auto`, height
+`100vh`). The main area is a grid of two columns, a **380px sidebar and the remaining 1fr**, which
+hold the search palette and the preview.
 
-spacing は厳密な等差スケールではなく、実装で多用される値を採用する:
-**4 / 6 / 8 / 14 / 16 / 22px**。カードは `gap: 14px` で離し、ページ外周は `16px`
-padding。プレビュー内側は左右 **36px** / 上下 **28px** と広めに取り、長文の読みやすさを
-優先する。ヘッダー/フッターは左右 22px。
+Spacing is not a strict arithmetic scale. It uses the values that recur in the implementation:
+**4 / 6 / 8 / 14 / 16 / 22px**. Cards are `14px` apart, and the page has `16px` of padding around it.
+The preview has wide inner padding, **36px** at the sides and **28px** at the top and bottom, to keep
+long text readable. The header and footer have 22px at the sides.
 
-レスポンシブ: `max-width: 720px` で 2 カラムを 1 カラム化し、縦に 45% / 55% へ
-分割。外周 padding を 8px に詰め、フッター右側の補助情報は隠す。
+At `max-width: 720px`, the two columns become one, split vertically 45% / 55%. The outer padding
+shrinks to 8px, and the help text at the right of the footer is hidden.
 
 ## Elevation & Depth
 
-階層は基本的に**境界線と面の明度差**で表す(フラット志向)。地色 Neutral の上に
-純白 Surface のカードを置き、`--line` の 1px 境界で囲むのが基本。
+**Borders and differences in surface lightness** show the hierarchy, and the look stays flat. The basic
+form is a pure white Surface card on the Neutral ground, with a 1px `--line` border.
 
-影は控えめな 2 段階のみ:
+There are two subtle shadows:
 
-- **Shadow SM** `0 1px 2px rgba(0,0,0,0.04)` — ごく薄い接地影。
-- **Shadow MD** `0 1px 2px rgba(0,0,0,0.05), 0 4px 12px rgba(0,0,0,0.06)` —
-  サイドバー / プレビューのカードに使う、2 層の柔らかい浮き。
+- **Shadow SM** `0 1px 2px rgba(0,0,0,0.04)`: a very faint contact shadow.
+- **Shadow MD** `0 1px 2px rgba(0,0,0,0.05), 0 4px 12px rgba(0,0,0,0.06)`: a soft lift in two layers,
+  for the sidebar and preview cards.
 
-フォーカス時はサイドバーに indigo のフォーカスリング
-(`0 0 0 3px var(--accent-bg)` + Shadow MD)を重ね、操作対象を明示する。
-暗テーマでは同じ役割のまま影を濃く(alpha 0.4〜0.5)する。
+When focus is inside the sidebar, it gains an indigo focus ring (`0 0 0 3px var(--accent-bg)` plus
+Shadow MD) that marks what the user is operating. In the dark theme, the shadows keep their roles and
+get darker (alpha 0.4 to 0.5).
 
 ## Shapes
 
-角丸は 3 段階:
+There are three levels of corner rounding:
 
-- **Rounded SM (6px):** chip 以外の小要素・item・related・コードブロック・
-  view-toggle・本文画像など標準の丸み。
-- **Rounded MD (10px):** カード(サイドバー / プレビュー / diagram)の大きめの丸み。
-- **Pill (999px):** chip 類の完全な丸み。
+- **Rounded SM (6px):** the standard, for small elements other than chips: items, related terms, the
+  view toggle and images in the body.
+- **Rounded MD (10px):** cards: sidebar, preview and diagrams.
+- **Pill (999px):** the fully rounded ends of chips.
 
-kbd・インラインコードなど一部の極小要素のみ実装上 `4px` の独自丸みを使う。
-丸みと角は混在させず、すべて統一した丸み言語で揃える。
+A few very small elements, such as `kbd` and inline code, use `4px`. Rounded and sharp corners are not
+mixed; every element follows this one set of shapes.
 
 ## Components
 
-- **App Header:** 純白 Surface 地に `--line` の下境界。サイト名(15px/600)・repo
-  リンク・stat chip を横並び。
-- **Sidebar (cmdk palette):** 純白カード(Rounded MD + Shadow MD)。フォーカス時に
-  indigo リング。内部に検索入力・グループ見出し(Label Caps)・item リスト。
-- **Search Input:** 透明地・境界なしで純白 Surface カード上に描画(本書では effective
-  background を surface とする)。caret と selection が indigo。
-- **Item:** 縦積みの用語名+別名。`data-selected="true"` で indigo 塗り + 白文字へ
-  反転(Item Selected)。
-- **Chips:** すべて pill 形。
-  - **Stat chip:** Neutral 地・zinc 文字・`--line` 境界。
-  - **Tag chip:** Code BG 地・zinc 文字。
-  - **Since chip:** Primary BG 地・indigo 文字・indigo 境界(新規/バージョン情報)。
-  - **Deprecated chip:** Warn BG 地・warn 文字・warn-line 境界(非推奨)。
-- **Kbd:** Neutral 地・下境界 2px の擬似キーキャップ(`border-bottom-width: 2px`)。
-- **Don't-call callout:** Warn BG 地に左 3px の warn-line ボーダー、右肩だけ Rounded SM。
-  「こう呼ぶな」を示す家系共通の注意ブロック。
-- **Inline code:** Code BG / Code FG・`--line` 境界・4px 丸み。
-- **Wikilink:** indigo の破線下線。hover で Primary BG が薄く敷かれる。
-- **Graph:** ノードは Surface 矩形 + Line Strong 境界、active で indigo 塗り。
-  エッジは Line Strong の細線(opacity 0.5)、active で indigo 実線。
+- **App Header:** Surface ground with a `--line` bottom border. The site name (15px / 600), the
+  repository link and the stat chips sit in one row.
+- **Sidebar (cmdk palette):** white card (Rounded MD and Shadow MD) with an indigo ring on focus. It
+  holds the search input, the group headings and the list of items.
+- **Search Input:** transparent and borderless, drawn on the white Surface card, so the token above
+  gives Surface as its background. The caret and the selection are indigo.
+- **Item:** the term with its aliases below. With `data-selected="true"` it inverts to an indigo fill
+  and white text (Item Selected).
+- **Chips:** all pills.
+  - **Stat chip:** Neutral ground, zinc text, `--line` border.
+  - **Tag chip:** Code BG ground, zinc text.
+  - **Since chip:** Primary BG ground, indigo text and border. Shows the version that added a term.
+  - **Deprecated chip:** Warn BG ground, Warn FG text, Warn Line border.
+- **Kbd:** a key cap on a Neutral ground, with a 2px bottom border (`border-bottom-width: 2px`).
+- **Don't-call callout:** Warn BG ground with a 3px Warn Line border on the left. Only the right
+  corners are rounded (Rounded SM). On every site it lists the names not to use for a term.
+- **Inline code:** Code BG and Code FG, `--line` border, 4px corners.
+- **Wikilink:** dashed indigo underline. On hover, a pale Primary BG appears behind it.
+- **Graph:** nodes are Surface rectangles with a Line Strong border, and the active node has an indigo
+  fill. Edges are thin Line Strong lines (opacity 0.5), and active edges are solid indigo.
 
 ## Do's and Don'ts
 
-- Do: indigo(Primary)は「操作・現在地・リンク」だけに使い、1 画面で乱用しない。
-- Do: amber(Warn / Highlight)は「非推奨・注意・検索ヒット」専用に限定する。
-- Do: 用語・ラベル・検索など構造要素は等幅、散文本文は system sans、という
-  役割分担を守る。
-- Do: 階層は影でなく境界線と面の明度差(Neutral 地 / 純白 Surface)で表す。
-- Don't: 新しい accent 色を足さない。ブランドは zinc + indigo + amber の 3 系統のみ。
-- Don't: 丸みと鋭角を同一ビューで混ぜない(統一した Rounded 言語を保つ)。
-- Don't: 純白を地色に使わない(地は必ず Neutral #f7f7f5、純白はカード面のみ)。
-- Note(WCAG): tag-chip の zinc 文字(#71717a)を code-bg(#f1f3f5)に置くと 4.34:1 で
-  AA(4.5:1)を僅かに下回る。warn-line(#f59e0b)上の warn-fg(#92400e)や Neutral 地の
-  Secondary なども厳密には AA 未満の可能性がある。これらはブランド/既存実装の色なので
-  本書では値を変えず、人間レビュー用に PR の wcagNotes へ記録する。
+- Do: use indigo (Primary) only for actions, the current position and links, and sparingly on one
+  screen.
+- Do: use amber (Warn and Highlight) only for deprecated terms, warnings and search hits.
+- Do: keep the roles of the fonts: monospace for structural elements such as terms, labels and search,
+  system sans for body prose.
+- Do: show hierarchy with borders and the lightness of surfaces (white Surface on Neutral), not with
+  shadows.
+- Don't: add an accent color. The brand has three color families: zinc, indigo and amber.
+- Don't: mix rounded and sharp corners in one view.
+- Don't: use pure white as the page ground. The ground is always Neutral (#f7f7f5), and pure white is
+  for cards only.
+- Note (WCAG): the zinc text of the tag chip (#71717a) on Code BG (#f1f3f5) has a contrast of 4.34:1,
+  just under the 4.5:1 that AA requires. Secondary text on Neutral passes at 4.51:1, with almost no
+  margin. Both come from the implementation's own colors, so this file records them and does not
+  change the values.
