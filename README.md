@@ -74,7 +74,7 @@ The glossary is Markdown, with optional YAML frontmatter.
 A `---` with a heading of level 1 to 3 after it, or nothing, is a separator that the site does not show. With
 other text after it, the `---` and that text belong to the entry or overview above.
 
-The builder reads no syntax in a code block other than `mermaid`, and no `[[Term]]` or `#tag` in a code span.
+The builder reads no syntax in a fenced code block but `mermaid`, and no `[[Term]]` or `#tag` in a code span.
 
 ## How it works
 

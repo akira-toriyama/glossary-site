@@ -360,6 +360,11 @@ describe("fenced code blocks", () => {
     expect(out.sectionOverviews[0]?.body).toBe(body);
   });
 
+  it("reads a block in a file with CRLF line endings", () => {
+    const out = parseGlossary("## A\r\n```mermaid\r\ngraph LR\r\n```\r\n");
+    expect(out.diagrams).toEqual([{ sectionLabel: "A", mermaid: "graph LR" }]);
+  });
+
   it("closes a block only at a fence of its own kind and length", () => {
     const body = ["````markdown", "```mermaid", "graph LR", "```", "~~~", "# x", "````"].join("\n");
     const out = parseGlossary(["## A", body, "### T", body].join("\n"));

@@ -151,7 +151,7 @@ function isSeparator(lines: string[], i: number): boolean {
 const ITEM_CONTINUATION = /^\s+(?!(?:[-*+]|\d+[.)])\s|`{3}|~{3})\S/;
 
 export function parseGlossary(content: string): ParsedGlossary {
-  const lines = content.split("\n");
+  const lines = content.split(/\r?\n/);
   const out: ParsedGlossary = {
     title: "",
     sections: [],
