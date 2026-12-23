@@ -6,7 +6,6 @@
   "scripts": {
     "build": "turbo run build",
     "build:viewer": "pnpm --filter @glossary-site/viewer build",
-    "build:demo": "node packages/builder/src/build.mjs --input ../repos/wand/docs/glossary.md --output packages/viewer/public/glossary.json --repo wand",
     "dev": "pnpm --filter @glossary-site/viewer dev",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
