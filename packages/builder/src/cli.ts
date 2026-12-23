@@ -5,7 +5,7 @@
  */
 import process from "node:process";
 import { parseArgs } from "node:util";
-import { build, findBrokenWikilinks } from "./build.ts";
+import { build, DiagramRenderError, findBrokenWikilinks } from "./build.ts";
 
 const { values } = parseArgs({
   options: {
@@ -45,6 +45,6 @@ build({ input, output, repo })
     }
   })
   .catch((e: unknown) => {
-    console.error(e);
+    console.error(e instanceof DiagramRenderError ? e.message : e);
     process.exit(1);
   });

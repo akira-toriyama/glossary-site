@@ -7,6 +7,7 @@
  * CLI entry is src/cli.ts (boots via bin/glossary-build.mjs).
  */
 import fs from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import process from "node:process";
 import { run as mmdcRun } from "@mermaid-js/mermaid-cli";
@@ -54,6 +55,9 @@ export function findBrokenWikilinks(result: GlossaryJson): WikilinkIssue[] {
   return broken;
 }
 
+/** One or more mermaid diagrams did not render. The message names each of them. */
+export class DiagramRenderError extends Error {}
+
 export async function build({ input, output, repo }: BuildOptions): Promise<GlossaryJson> {
   const raw = await fs.readFile(input, "utf8");
   const { content, data: frontmatter } = matter(raw);
@@ -61,13 +65,24 @@ export async function build({ input, output, repo }: BuildOptions): Promise<Glos
   const parsed = parseGlossary(content);
 
   const diagrams: DiagramOutput[] = [];
+  const failures: string[] = [];
   for (const [idx, d] of parsed.diagrams.entries()) {
-    const svg = await renderMermaid(d.mermaid, idx);
-    diagrams.push({
-      id: `diagram-${idx + 1}`,
-      sectionLabel: d.sectionLabel,
-      svg,
-    });
+    try {
+      const svg = await renderMermaid(d.mermaid, idx);
+      diagrams.push({
+        id: `diagram-${idx + 1}`,
+        sectionLabel: d.sectionLabel,
+        svg,
+      });
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e);
+      failures.push(`diagram ${idx + 1} (section "${d.sectionLabel}"): ${message}`);
+    }
+  }
+  if (failures.length > 0) {
+    throw new DiagramRenderError(
+      `mermaid render failed for ${failures.length} of ${parsed.diagrams.length} diagrams\n\n${failures.join("\n\n")}`,
+    );
   }
 
   const result: GlossaryJson = {
@@ -312,22 +327,16 @@ export function slug(s: string): string {
 }
 
 async function renderMermaid(source: string, idx: number): Promise<string> {
-  const tmpDir = `/tmp/glossary-mermaid-${process.pid}`;
+  const tmpDir = path.join(os.tmpdir(), `glossary-mermaid-${process.pid}`);
   await fs.mkdir(tmpDir, { recursive: true });
   const inFile = path.join(tmpDir, `in-${idx}.mmd`);
   const outFile = path.join(tmpDir, `out-${idx}.svg`);
   await fs.writeFile(inFile, source);
-  try {
-    await mmdcRun(inFile as `${string}.mmd`, outFile as `${string}.svg`, {
-      puppeteerConfig: { args: ["--no-sandbox", "--disable-setuid-sandbox"] },
-      parseMMDOptions: {
-        mermaidConfig: { theme: "default", flowchart: { useMaxWidth: true } },
-      },
-    });
-    return await fs.readFile(outFile, "utf8");
-  } catch (e) {
-    const message = e instanceof Error ? e.message : String(e);
-    console.error(`mermaid render failed (diagram ${idx}): ${message}`);
-    return `<svg xmlns="http://www.w3.org/2000/svg" width="200" height="40"><text x="10" y="25" fill="#c00">mermaid render failed</text></svg>`;
-  }
+  await mmdcRun(inFile as `${string}.mmd`, outFile as `${string}.svg`, {
+    puppeteerConfig: { args: ["--no-sandbox", "--disable-setuid-sandbox"] },
+    parseMMDOptions: {
+      mermaidConfig: { theme: "default", flowchart: { useMaxWidth: true } },
+    },
+  });
+  return await fs.readFile(outFile, "utf8");
 }

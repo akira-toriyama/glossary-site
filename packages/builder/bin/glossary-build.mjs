@@ -10,4 +10,8 @@ const target = path.resolve(here, "..", "src", "cli.ts");
 const child = spawn(process.execPath, ["--import", "tsx", target, ...process.argv.slice(2)], {
   stdio: "inherit",
 });
-child.on("exit", (code) => process.exit(code ?? 0));
+child.on("exit", (code, signal) => {
+  // A child that a signal killed has no exit code.
+  if (signal) console.error(`glossary-build: the builder was killed by ${signal}`);
+  process.exit(code ?? 1);
+});
