@@ -152,8 +152,8 @@ describe("renderInlineMarkdown", () => {
 describe("sourcePath", () => {
   it("returns the path in the repository", () => {
     expect(sourcePath(SOURCE)).toBe("docs/glossary.md");
-    expect(sourcePath("https://github.com/o/r/blob/main/docs/%E7%94%A8%E8%AA%9E.md")).toBe(
-      "docs/用語.md",
+    expect(sourcePath("https://github.com/o/r/blob/main/docs/%E7%94%A8%E8%AA%9E%20%231.md")).toBe(
+      "docs/用語 #1.md",
     );
   });
 });

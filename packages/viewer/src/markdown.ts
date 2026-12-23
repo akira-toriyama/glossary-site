@@ -24,7 +24,7 @@ export function renderInlineMarkdown(src: string, sourceUrl: string): string {
 
 /** Path of the glossary file in its repository, such as `docs/glossary.md`. */
 export function sourcePath(sourceUrl: string): string {
-  return decodeURI(sourceUrl.slice(repoRoot(sourceUrl).length));
+  return decodeURIComponent(sourceUrl.slice(repoRoot(sourceUrl).length));
 }
 
 // Mirrors builder/src/build.ts#slug — keep the two in sync.
