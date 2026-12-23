@@ -25,6 +25,8 @@ export type BuildOptions = {
   input: string;
   output: string;
   repo: string;
+  /** Path of the glossary in its own repository, for the link to the source. */
+  sourcePath: string;
 };
 
 export type WikilinkIssue = {
@@ -58,7 +60,12 @@ export function findBrokenWikilinks(result: GlossaryJson): WikilinkIssue[] {
 /** One or more mermaid diagrams did not render. The message names each of them. */
 export class DiagramRenderError extends Error {}
 
-export async function build({ input, output, repo }: BuildOptions): Promise<GlossaryJson> {
+export async function build({
+  input,
+  output,
+  repo,
+  sourcePath,
+}: BuildOptions): Promise<GlossaryJson> {
   const raw = await fs.readFile(input, "utf8");
   const { content, data: frontmatter } = matter(raw);
 
@@ -85,22 +92,63 @@ export async function build({ input, output, repo }: BuildOptions): Promise<Glos
     );
   }
 
+  const title = parsed.title || `${repo} のユビキタス言語`;
+  // The viewer lists entries by section, so the terms above the first `##` need a section too.
+  const sections = [...parsed.sections];
+  if (parsed.entries.some((e) => !e.section) && !sections.includes(title)) sections.unshift(title);
+  const entries = parsed.entries.map((e) => (e.section ? e : { ...e, section: title }));
+
   const result: GlossaryJson = {
     repo,
-    title: parsed.title || `${repo} のユビキタス言語`,
+    title,
     generatedAt: new Date().toISOString(),
-    sourceUrl: `https://github.com/akira-toriyama/${repo}/blob/main/docs/glossary.md`,
+    sourceUrl: sourceUrl(repo, sourcePath),
     frontmatter: frontmatter as Record<string, unknown>,
     diagrams,
-    sections: parsed.sections,
+    sections,
     sectionOverviews: parsed.sectionOverviews,
-    entries: parsed.entries,
+    entries,
   };
 
   await fs.mkdir(path.dirname(output), { recursive: true });
   await fs.writeFile(output, JSON.stringify(result, null, 2));
   return result;
 }
+
+function sourceUrl(repo: string, sourcePath: string): string {
+  const segments = path.posix.join("/", sourcePath).split("/").map(encodeURIComponent);
+  return `https://github.com/akira-toriyama/${repo}/blob/main${segments.join("/")}`;
+}
+
+type Fence = { info: string; code: string[]; end: number };
+
+/**
+ * Reads the fenced code block that opens at `lines[i]`, if one does; `end` is the index after it.
+ * As in CommonMark, a block that nothing closes runs to the last line.
+ */
+function readFence(lines: string[], i: number): Fence | undefined {
+  const open = lines[i]?.match(/^\s*(?:(?:[-*+]|\d+[.)])\s+)*(`{3,}(?!.*`)|~{3,})(.*)$/);
+  if (!open?.[1]) return undefined;
+  const close = new RegExp(`^\\s*${open[1][0]}{${open[1].length},}\\s*$`);
+  const codeLines = lines.slice(i + 1).findIndex((l) => close.test(l));
+  const codeEnd = codeLines === -1 ? lines.length : i + 1 + codeLines;
+  return {
+    info: open[2]?.trim() ?? "",
+    code: lines.slice(i + 1, codeEnd),
+    end: Math.min(codeEnd + 1, lines.length),
+  };
+}
+
+/** A `---` separates sections when a heading or the end follows it. Before other text it is content. */
+function isSeparator(lines: string[], i: number): boolean {
+  const isRule = (l: string) => l.trim() === "---";
+  if (!isRule(lines[i] ?? "")) return false;
+  const next = lines.slice(i + 1).find((l) => l.trim() !== "" && !isRule(l));
+  return next === undefined || /^#{1,3} /.test(next);
+}
+
+/** An indented line that continues a list item: not a nested item, and not a fence. */
+const ITEM_CONTINUATION = /^\s+(?!(?:[-*+]|\d+[.)])\s|`{3}|~{3})\S/;
 
 export function parseGlossary(content: string): ParsedGlossary {
   const lines = content.split("\n");
@@ -136,6 +184,21 @@ export function parseGlossary(content: string): ParsedGlossary {
   while (i < lines.length) {
     const line = lines[i] ?? "";
 
+    const fence = readFence(lines, i);
+    if (fence) {
+      if (/^mermaid\b/.test(fence.info)) {
+        const diagram: DiagramInput = {
+          sectionLabel: section || "overview",
+          mermaid: fence.code.join("\n"),
+        };
+        out.diagrams.push(diagram);
+      } else if (collectingOverview) {
+        overviewLines.push(...lines.slice(i, fence.end));
+      }
+      i = fence.end;
+      continue;
+    }
+
     if (/^# [^#]/.test(line)) {
       flushOverview();
       if (!out.title) {
@@ -162,19 +225,25 @@ export function parseGlossary(content: string): ParsedGlossary {
       const bodyLines: string[] = [];
       i++;
       while (i < lines.length) {
-        const nxt = lines[i] ?? "";
-        if (/^#{1,3} /.test(nxt) || nxt.trim() === "---") break;
-        bodyLines.push(nxt);
-        i++;
+        if (/^#{1,3} /.test(lines[i] ?? "") || isSeparator(lines, i)) break;
+        const end = readFence(lines, i)?.end ?? i + 1;
+        bodyLines.push(...lines.slice(i, end));
+        i = end;
       }
       let dontcall = "";
       const bodyNoDc: string[] = [];
-      let dontcallContinuing = false;
       let since: string | undefined;
       let deprecated: string | boolean | undefined;
       let related: string[] | undefined;
       for (let bi = 0; bi < bodyLines.length; bi++) {
         const bl = bodyLines[bi] ?? "";
+
+        const code = readFence(bodyLines, bi);
+        if (code) {
+          bodyNoDc.push(...bodyLines.slice(bi, code.end));
+          bi = code.end - 1;
+          continue;
+        }
 
         // Dataview-style inline metadata at line start: `key:: value`
         const meta = bl.match(/^\s*([a-zA-Z][\w-]*)::\s*(.+)$/);
@@ -190,9 +259,7 @@ export function parseGlossary(content: string): ParsedGlossary {
             continue;
           }
           if (key === "related") {
-            related = [...value.matchAll(/\[\[([^\]]+)\]\]/g)]
-              .map((m) => m[1]?.split("|", 1)[0]?.trim())
-              .filter((s): s is string => Boolean(s));
+            related = extractWikilinks(value);
             continue;
           }
         }
@@ -212,26 +279,24 @@ export function parseGlossary(content: string): ParsedGlossary {
             bj++;
           }
           dontcall = aliasLines.join(", ");
-          dontcallContinuing = false;
           bi = bj - 1;
           continue;
         }
 
-        const m = bl.match(/\*\*Don'?t call it:\*\*\s*(.+)$/);
-        if (m?.[1]) {
-          dontcall = m[1].trim();
-          dontcallContinuing = dontcall.endsWith(",") || dontcall.endsWith("、");
-          continue;
+        const names = bl.match(/\*\*Don'?t call it:\*\*\s*(.*)$/);
+        if (names) {
+          let bj = bi + 1;
+          while (ITEM_CONTINUATION.test(bodyLines[bj] ?? "")) bj++;
+          const joined = [names[1] ?? "", ...bodyLines.slice(bi + 1, bj)]
+            .map((l) => l.trim())
+            .join(" ")
+            .trim();
+          if (joined) {
+            dontcall = joined;
+            bi = bj - 1;
+            continue;
+          }
         }
-        // continuation: indented (not blank, not a new bullet) AND previous dontcall line
-        // ended with a separator comma. Stops as soon as a non-comma-trailing line lands.
-        if (dontcallContinuing && /^\s+\S/.test(bl) && !/^\s*-\s+/.test(bl)) {
-          const cont = bl.trim();
-          dontcall = `${dontcall} ${cont}`;
-          dontcallContinuing = cont.endsWith(",") || cont.endsWith("、");
-          continue;
-        }
-        dontcallContinuing = false;
         bodyNoDc.push(bl);
       }
       const aliases = dontcall
@@ -239,9 +304,7 @@ export function parseGlossary(content: string): ParsedGlossary {
         .map((s) => s.trim())
         .filter(Boolean);
       const fullBody = bodyLines.join("\n");
-      const wikilinks = [...fullBody.matchAll(/\[\[([^\]]+)\]\]/g)]
-        .map((m) => m[1]?.split("|", 1)[0]?.trim())
-        .filter((s): s is string => Boolean(s));
+      const wikilinks = extractWikilinks(fullBody);
       const tags = extractTags(fullBody);
       const entry: Entry = {
         term,
@@ -260,23 +323,7 @@ export function parseGlossary(content: string): ParsedGlossary {
       continue;
     }
 
-    if (line.startsWith("```mermaid")) {
-      i++;
-      const ml: string[] = [];
-      while (i < lines.length && !(lines[i] ?? "").startsWith("```")) {
-        ml.push(lines[i] ?? "");
-        i++;
-      }
-      i++; // closing ```
-      const diagram: DiagramInput = {
-        sectionLabel: section || "overview",
-        mermaid: ml.join("\n"),
-      };
-      out.diagrams.push(diagram);
-      continue;
-    }
-
-    if (line.trim() === "---") {
+    if (isSeparator(lines, i)) {
       flushOverview();
       i++;
       continue;
@@ -291,31 +338,53 @@ export function parseGlossary(content: string): ParsedGlossary {
   return out;
 }
 
+/** A line that starts a block of its own: a list item, a heading, a table row or a blank line. */
+const BLOCK_START = /^\s*(?:(?:[-*+]|\d+[.)]|#{1,6})\s|\||$)/;
+
 /**
- * Extract Obsidian-style `#tag` tokens from entry body.
- * - Must follow start-of-line or whitespace (so Markdown headers `# foo`,
- *   URL fragments `…#anchor`, and inline code `…#x` after non-space don't match).
- * - First char must be a letter (incl. CJK) or digit; subsequent chars allow
- *   `\-`, `_`, `/` (Obsidian nested tag separator).
- * - Inside `code spans` and fenced code blocks, tags are NOT extracted.
- * - Returns unique, source-order preserved.
+ * An escaped character, a code span, a `[[link]]` or a `#tag`. A scan from the left takes the one that
+ * starts first, so code hides the links and tags in it, and a link may hold code: [[Account (`op`)]].
+ */
+const INLINE =
+  /\\[\p{P}\p{S}]|(?<!`)(`+)(?!`)[\s\S]*?(?<!`)\1(?!`)|\[\[(?<link>[^\]]+)\]\]|(?<=^|\s)#(?<tag>[\p{L}\p{N}][\p{L}\p{N}\-_/]*)/gu;
+
+/**
+ * Finds the inline syntax outside the fenced code blocks. It reads one block at a time, so that an
+ * unpaired backtick cannot hide the links of the next paragraph or item.
+ */
+function scanInline(text: string): RegExpExecArray[] {
+  const lines = text.split("\n");
+  const blocks = [""];
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i] ?? "";
+    const fence = readFence(lines, i);
+    if (fence) blocks.push("");
+    else if (BLOCK_START.test(line)) blocks.push(line);
+    else blocks.push(`${blocks.pop()}\n${line}`);
+    i = fence?.end ?? i + 1;
+  }
+  return blocks.flatMap((block) => [...block.matchAll(INLINE)]);
+}
+
+/** Returns the target of every `[[target]]` and `[[target|display]]` outside code, in source order. */
+export function extractWikilinks(text: string): string[] {
+  return scanInline(text)
+    .map((m) => m.groups?.["link"]?.split("|", 1)[0]?.trim())
+    .filter((s): s is string => Boolean(s));
+}
+
+/**
+ * Returns the unique Obsidian-style `#tag` tokens outside code, in source order.
+ * - A tag follows the start of a line or whitespace, so a URL fragment is not one.
+ * - A tag starts with a letter (incl. CJK) or digit, and `/` nests tags.
+ * - A tag holds a letter, so a pull request number such as `#448` is not one.
  */
 export function extractTags(text: string): string[] {
-  // Strip fenced code blocks
-  const noFenced = text.replace(/```[\s\S]*?```/g, "");
-  // Strip inline code spans
-  const noCode = noFenced.replace(/`[^`]*`/g, "");
-  const re = /(?<=^|\s)#([\p{L}\p{N}][\p{L}\p{N}\-_/]*)/gu;
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const m of noCode.matchAll(re)) {
-    const t = m[1];
-    if (t && !seen.has(t)) {
-      seen.add(t);
-      out.push(t);
-    }
-  }
-  return out;
+  const tags = scanInline(text)
+    .map((m) => m.groups?.["tag"])
+    .filter((t): t is string => t !== undefined && /\p{L}/u.test(t));
+  return [...new Set(tags)];
 }
 
 export function slug(s: string): string {

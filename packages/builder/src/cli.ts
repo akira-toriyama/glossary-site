@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * CLI entry for the glossary builder.
- * usage: tsx cli.ts --input <path> --output <path> --repo <name> [--strict]
+ * usage: tsx cli.ts --input <path> --output <path> --repo <name> [--source-path <path>] [--strict]
  */
 import process from "node:process";
 import { parseArgs } from "node:util";
@@ -12,19 +12,20 @@ const { values } = parseArgs({
     input: { type: "string", short: "i" },
     output: { type: "string", short: "o" },
     repo: { type: "string", short: "r" },
+    "source-path": { type: "string", default: "docs/glossary.md" },
     strict: { type: "boolean", default: false },
   },
 });
 
-const { input, output, repo, strict } = values;
+const { input, output, repo, "source-path": sourcePath, strict } = values;
 if (!input || !output || !repo) {
   console.error(
-    "usage: cli.ts --input <glossary.md> --output <glossary.json> --repo <name> [--strict]",
+    "usage: cli.ts --input <glossary.md> --output <glossary.json> --repo <name> [--source-path <path of the glossary in the repository>] [--strict]",
   );
   process.exit(2);
 }
 
-build({ input, output, repo })
+build({ input, output, repo, sourcePath })
   .then((result) => {
     console.error(`wrote: ${output}`);
     console.error(
