@@ -1,18 +1,9 @@
 import { Command } from "cmdk";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { renderMarkdown } from "./markdown";
+import { renderInlineMarkdown, renderMarkdown, slug, sourcePath } from "./markdown";
 import type { Diagram, Entry, Glossary, SectionOverview } from "./types";
 
 const OVERVIEW_PREFIX = "__overview__:";
-
-// Mirrors builder/src/build.ts#slug — keep the two in sync.
-function slugForLink(s: string): string {
-  return s
-    .toLowerCase()
-    .replace(/`/g, "")
-    .replace(/[^\w぀-ヿ一-鿿 -]/g, "")
-    .replace(/\s+/g, "-");
-}
 const isOverviewValue = (v: string) => v.startsWith(OVERVIEW_PREFIX);
 const overviewNameOf = (v: string) => v.slice(OVERVIEW_PREFIX.length);
 
@@ -75,17 +66,13 @@ export default function App() {
     const el = previewRef.current;
     if (!el || !glossary) return;
     const handler = (e: MouseEvent) => {
-      const t = e.target as HTMLElement;
-      if (t.classList.contains("wikilink")) {
-        const term = t.getAttribute("data-term");
-        if (term) {
-          const match = glossary.entries.find((en) => en.term === term);
-          if (match) {
-            e.preventDefault();
-            setHighlighted(match.term);
-            el.scrollTo({ top: 0, behavior: "smooth" });
-          }
-        }
+      const link = (e.target as HTMLElement).closest(".wikilink");
+      const term = link?.getAttribute("data-term");
+      const match = glossary.entries.find((en) => en.term === term);
+      if (match) {
+        e.preventDefault();
+        setHighlighted(match.term);
+        el.scrollTo({ top: 0, behavior: "smooth" });
       }
     };
     el.addEventListener("click", handler);
@@ -256,11 +243,13 @@ export default function App() {
             </Command>
           </aside>
           <main className="preview" ref={previewRef}>
-            {viewing?.kind === "entry" && <EntryView entry={viewing.entry} repo={glossary.repo} />}
+            {viewing?.kind === "entry" && (
+              <EntryView entry={viewing.entry} sourceUrl={glossary.sourceUrl} />
+            )}
             {viewing?.kind === "overview" && (
               <OverviewView
                 overview={viewing.overview}
-                repo={glossary.repo}
+                sourceUrl={glossary.sourceUrl}
                 diagrams={glossary.diagrams.filter((d) => d.sectionLabel === viewing.overview.name)}
               />
             )}
@@ -270,7 +259,7 @@ export default function App() {
       <footer className="foot">
         <div className="foot-left">
           <a href={glossary.sourceUrl} target="_blank" rel="noopener">
-            source: docs/glossary.md ↗
+            source: {sourcePath(glossary.sourceUrl)} ↗
           </a>
           <span className="sep">·</span>
           <span title={glossary.generatedAt}>
@@ -290,14 +279,14 @@ export default function App() {
 
 function OverviewView({
   overview,
-  repo,
+  sourceUrl,
   diagrams,
 }: {
   overview: SectionOverview;
-  repo: string;
+  sourceUrl: string;
   diagrams: Diagram[];
 }) {
-  const html = useMemo(() => renderMarkdown(overview.body, repo), [overview.body, repo]);
+  const html = useMemo(() => renderMarkdown(overview.body, sourceUrl), [overview.body, sourceUrl]);
   return (
     <article className="entry">
       <div className="entry-section">概要 / overview</div>
@@ -317,9 +306,12 @@ function OverviewView({
   );
 }
 
-function EntryView({ entry, repo }: { entry: Entry; repo: string }) {
-  const html = useMemo(() => renderMarkdown(entry.body, repo), [entry.body, repo]);
-  const dcHtml = useMemo(() => renderMarkdown(entry.dontcall, repo), [entry.dontcall, repo]);
+function EntryView({ entry, sourceUrl }: { entry: Entry; sourceUrl: string }) {
+  const html = useMemo(() => renderMarkdown(entry.body, sourceUrl), [entry.body, sourceUrl]);
+  const dcHtml = useMemo(
+    () => renderInlineMarkdown(entry.dontcall, sourceUrl),
+    [entry.dontcall, sourceUrl],
+  );
   return (
     <article className="entry">
       <div className="entry-section">{entry.section}</div>
@@ -348,7 +340,7 @@ function EntryView({ entry, repo }: { entry: Entry; repo: string }) {
             {entry.related.map((r, idx) => (
               <span key={r}>
                 {idx > 0 && " · "}
-                <a href={`#${slugForLink(r)}`} className="wikilink" data-term={r}>
+                <a href={`#${slug(r)}`} className="wikilink" data-term={r}>
                   {r}
                 </a>
               </span>
@@ -361,10 +353,7 @@ function EntryView({ entry, repo }: { entry: Entry; repo: string }) {
           <span className="dontcall-label">
             <WarnIcon /> Don't call it
           </span>
-          <span
-            className="dontcall-body"
-            dangerouslySetInnerHTML={{ __html: stripWrappingP(dcHtml) }}
-          />
+          <span className="dontcall-body" dangerouslySetInnerHTML={{ __html: dcHtml }} />
         </div>
       )}
     </article>
@@ -409,7 +398,7 @@ function GraphView({
       for (const r of e.related ?? []) targets.add(r);
       for (const t of targets) {
         if (!byTerm.has(t) || t === e.term) continue;
-        const key = `${e.term} ${t}`;
+        const key = `${e.term}\0${t}`;
         if (edgeSet.has(key)) continue;
         edgeSet.add(key);
         edgeList.push({ from: e.term, to: t });
@@ -477,7 +466,7 @@ function GraphView({
             const active = highlighted === ed.from || highlighted === ed.to;
             return (
               <path
-                key={`${ed.from} ${ed.to}`}
+                key={`${ed.from}\0${ed.to}`}
                 d={`M ${a.x} ${a.y} C ${mx} ${a.y}, ${mx} ${b.y}, ${b.x} ${b.y}`}
                 className={active ? "edge edge-active" : "edge"}
               />
@@ -568,10 +557,6 @@ function WarnIcon() {
       />
     </svg>
   );
-}
-
-function stripWrappingP(s: string): string {
-  return s.replace(/^<p>/, "").replace(/<\/p>$/, "");
 }
 
 function pluralize(n: number, singular: string, plural: string): string {
