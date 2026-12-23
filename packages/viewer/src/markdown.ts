@@ -1,108 +1,113 @@
 /**
- * Minimal markdown renderer for entry bodies.
- * Subset only: paragraphs / `- ` lists / **bold** / `code` / [text](url) /
- *              ![alt](url) images / [[wikilink]].
- * Wikilinks become <a class="wikilink" data-term="..."> for the App-level click handler.
- * Relative images / links resolve to https://github.com/akira-toriyama/<repo>/raw|blob/main/...
+ * Renders the Markdown of entry bodies, section overviews and "Don't call it" lines to HTML.
+ *
+ * markdown-it's default preset keeps `html: false`: raw HTML in a glossary is shown as text.
+ * App sets the result with dangerouslySetInnerHTML, so that option must stay off.
+ *
+ * On top of the preset:
+ * - `[[term]]` / `[[term|display]]` is a wikilink, and `![[term]]` an embed. App handles the click.
+ * - Relative links and images resolve against the glossary file on GitHub.
  */
-export function renderMarkdown(md: string, repo: string): string {
-  const lines = md.split("\n");
-  let html = "";
-  let inList = false;
-  let para: string[] = [];
+import MarkdownIt, { type RendererRule, type StateInline, type Token } from "markdown-it";
 
-  const flushPara = () => {
-    if (para.length) {
-      html += `<p>${inlineMd(para.join(" "), repo)}</p>`;
-      para = [];
-    }
-  };
+const md = new MarkdownIt();
 
-  for (const line of lines) {
-    const lm = line.match(/^\s*-\s+(.+)$/);
-    if (lm) {
-      flushPara();
-      if (!inList) {
-        html += "<ul>";
-        inList = true;
-      }
-      html += `<li>${inlineMd(lm[1], repo)}</li>`;
-    } else if (line.trim() === "") {
-      if (inList) {
-        html += "</ul>";
-        inList = false;
-      }
-      flushPara();
-    } else {
-      if (inList) {
-        html += "</ul>";
-        inList = false;
-      }
-      para.push(line.trim());
-    }
-  }
-  if (inList) html += "</ul>";
-  flushPara();
-  return html;
+/** `sourceUrl` is the glossary file on GitHub: `https://github.com/<owner>/<repo>/blob/<branch>/<path>`. */
+export function renderMarkdown(src: string, sourceUrl: string): string {
+  return md.render(src, { sourceUrl });
 }
 
-function escapeHtml(s: string): string {
-  return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+/** For a single line of text: the result has no `<p>` around it. */
+export function renderInlineMarkdown(src: string, sourceUrl: string): string {
+  return md.renderInline(src, { sourceUrl });
 }
 
-function inlineMd(s: string, repo: string): string {
-  s = escapeHtml(s);
-  // ![alt](url) — image (must run BEFORE the link regex, since !\[…\]\(…\) overlaps)
-  s = s.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_m, alt, url) => {
-    const src = resolveAsset(url, repo, "raw");
-    const a = escapeHtml(alt);
-    return `<img src="${src}" alt="${a}" loading="lazy" />`;
-  });
-  // ![[term]] or ![[term|display]] — Obsidian embed; render as highlighted reference
-  s = s.replace(/!\[\[([^\]]+)\]\]/g, (_m, ref: string) => {
-    const [rawTarget, rawDisplay] = ref.split("|");
-    const target = (rawTarget ?? "").trim();
-    const display = (rawDisplay ?? target).trim();
-    const t = escapeHtml(target);
-    const d = escapeHtml(display);
-    return `<aside class="embed"><a href="#${slug(target)}" class="wikilink embed-link" data-term="${t}">📌 ${d}</a></aside>`;
-  });
-  // [[wikilink]] or [[wikilink|display]] — App handles click via delegation
-  s = s.replace(/\[\[([^\]]+)\]\]/g, (_m, ref: string) => {
-    const [rawTarget, rawDisplay] = ref.split("|");
-    const target = (rawTarget ?? "").trim();
-    const display = (rawDisplay ?? target).trim();
-    const t = escapeHtml(target);
-    const d = escapeHtml(display);
-    return `<a href="#${slug(target)}" class="wikilink" data-term="${t}">${d}</a>`;
-  });
-  // [text](url)
-  s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, text, url) => {
-    if (/^https?:/.test(url)) {
-      return `<a href="${url}" target="_blank" rel="noopener">${text}</a>`;
-    }
-    return `<a href="${resolveAsset(url, repo, "blob")}" target="_blank" rel="noopener">${text}</a>`;
-  });
-  // **bold**
-  s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  // `code`
-  s = s.replace(/`([^`]+)`/g, "<code>$1</code>");
-  return s;
+/** Path of the glossary file in its repository, such as `docs/glossary.md`. */
+export function sourcePath(sourceUrl: string): string {
+  return decodeURIComponent(sourceUrl.slice(repoRoot(sourceUrl).length));
 }
 
-function resolveAsset(url: string, repo: string, kind: "raw" | "blob"): string {
-  if (/^https?:/.test(url)) return url;
-  const prefix = `https://github.com/akira-toriyama/${repo}/${kind}/main`;
-  if (url.startsWith("../")) return `${prefix}/${url.slice(3)}`;
-  if (url.startsWith("/")) return `https://github.com/akira-toriyama/${repo}${url}`;
-  // glossary.md lives under docs/, so plain-relative resolves under docs/
-  return `${prefix}/docs/${url.replace(/^\.\//, "")}`;
-}
-
-function slug(s: string): string {
+// Mirrors builder/src/build.ts#slug — keep the two in sync.
+export function slug(s: string): string {
   return s
     .toLowerCase()
     .replace(/`/g, "")
     .replace(/[^\w぀-ヿ一-鿿 -]/g, "")
     .replace(/\s+/g, "-");
 }
+
+/** `https://github.com/<owner>/<repo>/blob/<branch>/` */
+function repoRoot(sourceUrl: string): string {
+  const branch = sourceUrl.indexOf("/blob/") + "/blob/".length;
+  return sourceUrl.slice(0, sourceUrl.indexOf("/", branch) + 1);
+}
+
+/** Resolves a link the way GitHub does when it shows the glossary file. */
+function resolveUrl(url: string, sourceUrl: string): string {
+  if (URL.canParse(url)) return url;
+  // GitHub reads a leading slash as the root of the repository, not of the host.
+  const resolved = /^\/(?!\/)/.test(url)
+    ? URL.parse(url.slice(1), repoRoot(sourceUrl))
+    : URL.parse(url, sourceUrl);
+  return resolved?.href ?? url;
+}
+
+// Runs where the parser meets `[[`, so inside a code span it never runs. A code span inside the
+// brackets is part of the name: [[Service Account (`op-sa`)]].
+const WIKILINK = /(!?)\[\[([^\]]+)\]\]/y;
+
+function wikilink(state: StateInline, silent: boolean): boolean {
+  WIKILINK.lastIndex = state.pos;
+  const m = WIKILINK.exec(state.src);
+  if (!m) return false;
+  const [target, display = target] = m[2].split("|").map((s) => s.trim().replace(/\s+/g, " "));
+  if (!target) return false;
+
+  if (!silent) {
+    const embed = m[1] === "!";
+    if (embed) state.push("embed_open", "aside", 1).attrSet("class", "embed");
+    state.push("wikilink_open", "a", 1).attrs = [
+      ["href", `#${slug(target)}`],
+      ["class", embed ? "wikilink embed-link" : "wikilink"],
+      ["data-term", target],
+    ];
+    if (embed) state.push("text", "", 0).content = "📌 ";
+    // Only code spans: a name can hold other Markdown characters, such as `*` or `_`.
+    display.split(/`([^`]+)`/).forEach((part, i) => {
+      if (!part) return;
+      const code = i % 2 === 1;
+      state.push(code ? "code_inline" : "text", code ? "code" : "", 0).content = part;
+    });
+    state.push("wikilink_close", "a", -1);
+    if (embed) state.push("embed_close", "aside", -1);
+  }
+  state.pos += m[0].length;
+  return true;
+}
+
+md.inline.ruler.before("link", "wikilink", wikilink);
+
+function resolveAttr(token: Token, attr: "href" | "src", sourceUrl: string): void {
+  token.attrSet(attr, resolveUrl(String(token.attrGet(attr) ?? ""), sourceUrl));
+}
+
+md.renderer.rules["link_open"] = (tokens, idx, options, env, self) => {
+  const token = tokens[idx];
+  resolveAttr(token, "href", String(env?.["sourceUrl"]));
+  token.attrSet("target", "_blank");
+  token.attrSet("rel", "noopener");
+  return self.renderToken(tokens, idx, options);
+};
+
+const renderImage = md.renderer.rules["image"] as RendererRule;
+md.renderer.rules["image"] = (tokens, idx, options, env, self) => {
+  const token = tokens[idx];
+  // The blob page of an image is HTML; the raw URL is the file.
+  resolveAttr(token, "src", String(env?.["sourceUrl"]).replace("/blob/", "/raw/"));
+  token.attrSet("loading", "lazy");
+  return renderImage(tokens, idx, options, env, self);
+};
+
+// A wide table scrolls inside this box instead of widening the preview.
+md.renderer.rules["table_open"] = () => '<div class="table-wrap"><table>\n';
+md.renderer.rules["table_close"] = () => "</table></div>\n";

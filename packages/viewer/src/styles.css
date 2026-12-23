@@ -524,7 +524,8 @@ a {
 .body p {
   margin: 0.7em 0;
 }
-.body ul {
+.body ul,
+.body ol {
   margin: 0.6em 0;
   padding-left: 1.4em;
 }
@@ -539,6 +540,50 @@ a {
   border-radius: 4px;
   font-size: 0.88em;
   border: 1px solid var(--line);
+}
+.body pre {
+  margin: 12px 0;
+  padding: 8px 14px;
+  overflow-x: auto;
+  background: var(--code-bg);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.body pre code {
+  padding: 0;
+  background: none;
+  border: 0;
+}
+.table-wrap {
+  margin: 12px 0;
+  overflow-x: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+}
+.body table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.body th,
+.body td {
+  padding: 6px 14px;
+  text-align: left;
+  vertical-align: top;
+}
+.body th {
+  font-weight: 600;
+  color: var(--fg-strong);
+  background: var(--bg);
+}
+.body tbody tr {
+  border-top: 1px solid var(--line);
+}
+.body blockquote {
+  margin: 12px 0;
+  padding-left: 14px;
+  color: var(--dim);
+  border-left: 3px solid var(--line-strong);
 }
 .body strong {
   font-weight: 600;

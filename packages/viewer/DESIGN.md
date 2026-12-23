@@ -145,6 +145,22 @@ components:
     backgroundColor: "{colors.code-bg}"
     textColor: "{colors.code-fg}"
     rounded: "4px"
+  code-block:
+    backgroundColor: "{colors.code-bg}"
+    textColor: "{colors.code-fg}"
+    rounded: "{rounded.sm}"
+    padding: 8px
+  table:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.on-surface}"
+    typography: "{typography.body-sm}"
+    rounded: "{rounded.sm}"
+  table-header:
+    backgroundColor: "{colors.neutral}"
+    textColor: "{colors.on-surface-strong}"
+  blockquote:
+    backgroundColor: "{colors.surface}"
+    textColor: "{colors.secondary}"
 ---
 
 # DESIGN.md — Glossary Viewer
@@ -200,8 +216,8 @@ color.
   search hits (`--hl-bg` / `--hl-fg`). No selector uses these two variables.
 - **Warn (bg #fef3c7 / line #f59e0b / fg #92400e):** amber reserved for deprecated terms, "Don't call
   it" and warnings. It colors chips, callouts and the strikethrough.
-- **Code (bg #f1f3f5 / fg #1f1f23):** ground and text of inline code. The ground is also that of the
-  tag chip.
+- **Code (bg #f1f3f5 / fg #1f1f23):** ground and text of inline code and code blocks. The ground is
+  also that of the tag chip.
 
 The brand colors (indigo and amber) are fixed to the values in the viewer's implementation, and this
 file does not change them. The contrast ratios to watch are at the end of
@@ -224,7 +240,7 @@ The levels:
   is -0.01em, and `word-break` is set because identifiers can be long.
 - **Headline (App, 15px / 600, sans):** the site name in the header.
 - **Body (14px / 1.55, sans):** standard body text, with `palt` on.
-- **Body Small (13px, sans):** secondary text, related terms and the empty state.
+- **Body Small (13px, sans):** secondary text, related terms, tables and the empty state.
 - **Search Input (15px / 1.4, monospace):** the cmdk search box. The caret is indigo.
 - **Item Term (13px / 600, monospace):** the term in a search result.
 - **Label Caps (11px / 600, monospace, letter-spacing 0.05em, uppercase):** section labels. Uppercase
@@ -267,7 +283,7 @@ get darker (alpha 0.4 to 0.5).
 There are three levels of corner rounding:
 
 - **Rounded SM (6px):** the standard, for small elements other than chips: items, related terms, the
-  view toggle and images in the body.
+  view toggle, and images, tables and code blocks in the body.
 - **Rounded MD (10px):** cards: sidebar, preview and diagrams.
 - **Pill (999px):** the fully rounded ends of chips.
 
@@ -293,6 +309,13 @@ mixed; every element follows this one set of shapes.
 - **Don't-call callout:** Warn BG ground with a 3px Warn Line border on the left. Only the right
   corners are rounded (Rounded SM). On every site it lists the names not to use for a term.
 - **Inline code:** Code BG and Code FG, `--line` border, 4px corners.
+- **Code block:** the colors, border and text size of inline code, on one ground with Rounded SM
+  corners. A long line scrolls inside the block.
+- **Table:** a `--line` border with Rounded SM corners around the table, and a `--line` between rows.
+  The header row has a Neutral ground and On-surface Strong text at weight 600. A table wider than the
+  preview scrolls inside its border.
+- **List:** bulleted and numbered lists have the same indent and spacing.
+- **Blockquote:** Secondary text with a 3px Line Strong border on the left.
 - **Wikilink:** dashed indigo underline. On hover, a pale Primary BG appears behind it.
 - **Graph:** nodes are Surface rectangles with a Line Strong border, and the active node has an indigo
   fill. Edges are thin Line Strong lines (opacity 0.5), and active edges are solid indigo.
