@@ -1,5 +1,6 @@
 import { Command } from "cmdk";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { findEntry } from "./lookup";
 import { renderInlineMarkdown, renderMarkdown, slug, sourcePath } from "./markdown";
 import type { Diagram, Entry, Glossary, SectionOverview } from "./types";
 
@@ -66,9 +67,9 @@ export default function App() {
     const el = previewRef.current;
     if (!el || !glossary) return;
     const handler = (e: MouseEvent) => {
+      // The target can be a <code> inside the link.
       const link = (e.target as HTMLElement).closest(".wikilink");
-      const term = link?.getAttribute("data-term");
-      const match = glossary.entries.find((en) => en.term === term);
+      const match = findEntry(glossary.entries, link?.getAttribute("data-term") ?? "");
       if (match) {
         e.preventDefault();
         setHighlighted(match.term);
@@ -386,9 +387,6 @@ function GraphView({
   onSelect: (term: string) => void;
 }) {
   const { nodes, edges, width, height } = useMemo(() => {
-    const byTerm = new Map<string, Entry>();
-    for (const e of entries) byTerm.set(e.term, e);
-
     // Build edges from wikilinks ∪ related, deduped, target-must-exist.
     const edgeSet = new Set<string>();
     const edgeList: Edge[] = [];
@@ -397,11 +395,12 @@ function GraphView({
       for (const w of e.wikilinks ?? []) targets.add(w);
       for (const r of e.related ?? []) targets.add(r);
       for (const t of targets) {
-        if (!byTerm.has(t) || t === e.term) continue;
-        const key = `${e.term}\0${t}`;
+        const to = findEntry(entries, t)?.term;
+        if (!to || to === e.term) continue;
+        const key = `${e.term}\0${to}`;
         if (edgeSet.has(key)) continue;
         edgeSet.add(key);
-        edgeList.push({ from: e.term, to: t });
+        edgeList.push({ from: e.term, to });
       }
     }
 
