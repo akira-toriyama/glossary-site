@@ -50,7 +50,7 @@ The reusable workflow takes two optional inputs:
 
 | Input | Default | Meaning |
 |---|---|---|
-| `glossary-path` | `docs/glossary.md` | Path of the glossary in the calling repository |
+| `glossary-path` | `docs/glossary.md` | Path of the glossary in the calling repository, to build from and to link to as the source |
 | `builder-ref` | `main` | Ref of this repository to build with |
 
 ## Glossary format
@@ -61,15 +61,20 @@ The glossary is Markdown, with optional YAML frontmatter.
 |---|---|
 | `# Title` | Site title |
 | `## Section` | Section; the text before its first term becomes the section's overview |
-| `### Term` | Entry |
-| `**Don't call it:** a, b` | Names to avoid; searching for one finds the entry |
+| `### Term` | Entry, up to the next heading of level 1 to 3. An entry above the first `## Section` goes in a section named after the site |
+| `**Don't call it:** a, b` | Names to avoid, with the indented lines that continue the item; searching for one finds the entry |
 | `> [!dontcall]` callout | The same, with the names in the body of the callout |
 | `[[Term]]` | Link to another entry; the build log lists the links that match no entry |
-| `#tag` | Tag on the entry |
+| `#tag` | Tag on the entry; a number such as `#448` is not a tag |
 | `since:: 1.2` | Version label |
 | `deprecated:: true`, or a reason | Deprecated label |
 | `related:: [[A]], [[B]]` | Related entries |
 | `mermaid` code block outside an entry | Diagram in the section's overview; a section without overview text does not show it. A diagram that does not render fails the build |
+
+A `---` with a heading of level 1 to 3 after it, or nothing, is a separator that the site does not show. With
+other text after it, the `---` and that text belong to the entry or overview above.
+
+The builder reads no syntax in a fenced code block but `mermaid`, and no `[[Term]]` or `#tag` in a code span.
 
 ## How it works
 
@@ -104,6 +109,9 @@ pnpm run test     # unit tests
 pnpm run lint     # Biome
 pnpm run build    # type-check and production build
 ```
+
+`--source-path` sets the path of the glossary in its repository, for the link to the source. It defaults to
+`docs/glossary.md`.
 
 The builder exits 1 and writes no output when a mermaid diagram does not render, and its log names each
 diagram that failed. With `--strict`, it exits 3 when a `[[Term]]` link matches no entry.

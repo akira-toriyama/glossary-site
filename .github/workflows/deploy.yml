@@ -77,7 +77,8 @@ jobs:
           node packages/builder/bin/glossary-build.mjs \
             --input "../caller/$GLOSSARY_PATH" \
             --output "packages/viewer/public/glossary.json" \
-            --repo "$REPO_NAME"
+            --repo "$REPO_NAME" \
+            --source-path "$GLOSSARY_PATH"
 
       - name: Build viewer (SPA)
         working-directory: tooling

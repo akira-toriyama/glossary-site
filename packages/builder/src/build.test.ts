@@ -6,6 +6,7 @@ import {
   build,
   DiagramRenderError,
   extractTags,
+  extractWikilinks,
   findBrokenWikilinks,
   parseGlossary,
   slug,
@@ -151,19 +152,43 @@ describe("parseGlossary", () => {
     expect(out.entries[0]?.body).not.toContain("アクティブウィンドウ");
   });
 
-  it("stops continuation once a non-comma-terminated line lands", () => {
+  it("reads a wrapped Don't call it item up to the next item", () => {
     const md = [
       "## Domain",
       "",
       "### Aggregate",
       "Cluster of entities.",
-      "- **Don't call it:** a, b,",
-      "  c, d",
-      "  （補足: この行は body 扱い）",
+      "- **Don't call it:** group (the old",
+      "  name), bundle",
+      "  — retired, cluster",
+      "  - 補足: この項目は body 扱い",
+      "- Code: `Aggregate`",
     ].join("\n");
     const out = parseGlossary(md);
-    expect(out.entries[0]?.aliases).toEqual(["a", "b", "c", "d"]);
-    expect(out.entries[0]?.body).toContain("補足: この行は body 扱い");
+    expect(out.entries[0]?.dontcall).toBe("group (the old name), bundle — retired, cluster");
+    expect(out.entries[0]?.body).toBe(
+      ["Cluster of entities.", "  - 補足: この項目は body 扱い", "- Code: `Aggregate`"].join("\n"),
+    );
+  });
+
+  it("reads a wrapped Don't call it item up to a blank line", () => {
+    const md = [
+      "### Aggregate",
+      "- **Don't call it:** group (the old",
+      "  name)",
+      "",
+      "  Indented text.",
+    ].join("\n");
+    const out = parseGlossary(md);
+    expect(out.entries[0]?.dontcall).toBe("group (the old name)");
+    expect(out.entries[0]?.body).toBe("Indented text.");
+  });
+
+  it("reads Don't call it names that start on the next line", () => {
+    const md = ["### Aggregate", "- **Don't call it:**", "  group, bundle"].join("\n");
+    const out = parseGlossary(md);
+    expect(out.entries[0]?.aliases).toEqual(["group", "bundle"]);
+    expect(out.entries[0]?.body).toBe("");
   });
 
   it("extracts dontcall from Obsidian callout [!ban]", () => {
@@ -238,6 +263,23 @@ describe("parseGlossary", () => {
     expect(out.entries[0]?.wikilinks).toEqual(["Entity", "Value Object"]);
   });
 
+  it("does not collect wikilinks from code", () => {
+    const md = [
+      "## Domain",
+      "",
+      "### Aggregate",
+      "Set by `[[bindings]]`, see [[Entity]].",
+      "",
+      "```toml",
+      "[[sequence]]",
+      "",
+      "[[sequence.bindings]]",
+      "```",
+    ].join("\n");
+    const out = parseGlossary(md);
+    expect(out.entries[0]?.wikilinks).toEqual(["Entity"]);
+  });
+
   it("captures section overview between H2 and first H3", () => {
     const md = [
       "## Domain",
@@ -273,7 +315,69 @@ describe("parseGlossary", () => {
     const md = ["## A", "", "overview", "", "---", "", "## B"].join("\n");
     const out = parseGlossary(md);
     expect(out.sections).toEqual(["A", "B"]);
-    expect(out.sectionOverviews[0]?.name).toBe("A");
+    expect(out.sectionOverviews[0]).toMatchObject({ name: "A", body: "overview" });
+  });
+
+  it("ends an entry at a --- that a heading or the end follows", () => {
+    const md = ["## A", "", "### T", "body", "", "---", "", "## B", "### U", "body", "---"];
+    const out = parseGlossary(md.join("\n"));
+    expect(out.entries.map((e) => e.body)).toEqual(["body", "body"]);
+  });
+
+  it("keeps the text after a --- that no heading follows", () => {
+    const text = ["before", "", "---", "", "after"].join("\n");
+    const out = parseGlossary(["## A", text, "### T", text, "## B"].join("\n"));
+    expect(out.sectionOverviews[0]?.body).toBe(text);
+    expect(out.entries[0]?.body).toBe(text);
+  });
+});
+
+describe("fenced code blocks", () => {
+  const code = [
+    "# comment",
+    "## comment",
+    "### NotATerm",
+    "---",
+    "since:: 1.0",
+    "- **Don't call it:** example",
+  ];
+
+  it("reads nothing in the code of an entry as structure", () => {
+    const body = ["before", "```sh", ...code, "```", "after"].join("\n");
+    const out = parseGlossary(["## A", "### T", body, "### U"].join("\n"));
+    expect(out.sections).toEqual(["A"]);
+    expect(out.entries.map((e) => e.term)).toEqual(["T", "U"]);
+    expect(out.entries[0]).toMatchObject({ body, dontcall: "" });
+    expect(out.entries[0]).not.toHaveProperty("since");
+  });
+
+  it("reads nothing in the code of an overview as structure", () => {
+    const body = ["before", "```sh", ...code, "```", "after"].join("\n");
+    const out = parseGlossary(["## A", body, "### T"].join("\n"));
+    expect(out.title).toBe("");
+    expect(out.sections).toEqual(["A"]);
+    expect(out.entries.map((e) => e.term)).toEqual(["T"]);
+    expect(out.sectionOverviews[0]?.body).toBe(body);
+  });
+
+  it("reads a block in a file with CRLF line endings", () => {
+    const out = parseGlossary("## A\r\n```mermaid\r\ngraph LR\r\n```\r\n");
+    expect(out.diagrams).toEqual([{ sectionLabel: "A", mermaid: "graph LR" }]);
+  });
+
+  it("closes a block only at a fence of its own kind and length", () => {
+    const body = ["````markdown", "```mermaid", "graph LR", "```", "~~~", "# x", "````"].join("\n");
+    const out = parseGlossary(["## A", body, "### T", body].join("\n"));
+    expect(out.diagrams).toEqual([]);
+    expect(out.sectionOverviews[0]?.body).toBe(body);
+    expect(out.entries[0]?.body).toBe(body);
+  });
+
+  it("closes a block that opens on the line of a list item", () => {
+    const body = ["- ```sh", "  # comment", "  ```"].join("\n");
+    const out = parseGlossary(["### T", body, "### U"].join("\n"));
+    expect(out.entries.map((e) => e.term)).toEqual(["T", "U"]);
+    expect(out.entries[0]?.body).toBe(body);
   });
 });
 
@@ -350,12 +454,45 @@ describe("extractTags", () => {
     expect(extractTags("```\n#code\n#in_block\n```\n#outside")).toEqual(["outside"]);
   });
 
+  it("ignores numbers", () => {
+    expect(extractTags("fixed in #448, #282/#286 and #30")).toEqual([]);
+  });
+
+  it("captures a tag that starts with a digit", () => {
+    expect(extractTags("see #3d")).toEqual(["3d"]);
+  });
+
   it("supports nested tag separator `/`", () => {
     expect(extractTags("see #domain/aggregate")).toEqual(["domain/aggregate"]);
   });
 
   it("supports CJK in tag names", () => {
     expect(extractTags("see #要件")).toEqual(["要件"]);
+  });
+});
+
+describe("extractWikilinks", () => {
+  it("ignores links inside code spans of any length", () => {
+    expect(extractWikilinks("`[[a]]` ``[[b]] ` [[c]]`` [[D]]")).toEqual(["D"]);
+  });
+
+  it("ignores links inside a code span that wraps", () => {
+    expect(extractWikilinks("a `[[x]]\n[[y]]` b [[D]]")).toEqual(["D"]);
+  });
+
+  it("keeps a link whose name holds code", () => {
+    expect(extractWikilinks("see [[Service Account (`op-sa`)]] and [[`modify_` prefix]]")).toEqual([
+      "Service Account (`op-sa`)",
+      "`modify_` prefix",
+    ]);
+  });
+
+  it("does not let an unpaired backtick hide the links of the next block", () => {
+    expect(extractWikilinks("- a ` b\n- [[C]] ` d\n\n[[E]] `")).toEqual(["C", "E"]);
+  });
+
+  it("does not open a code span at an escaped backtick", () => {
+    expect(extractWikilinks("a \\` [[B]] `c`")).toEqual(["B"]);
   });
 });
 
@@ -409,7 +546,9 @@ describe("build", () => {
       ].join("\n"),
     );
 
-    const error = await build({ input, output, repo: "test" }).catch((e: unknown) => e);
+    const error = await build({ input, output, repo: "test", sourcePath: "g.md" }).catch(
+      (e: unknown) => e,
+    );
 
     expect(error).toBeInstanceOf(DiagramRenderError);
     const { message } = error as DiagramRenderError;
@@ -418,5 +557,39 @@ describe("build", () => {
     expect(message).toContain('diagram 3 (section "Sequence"): cannot parse BROKEN two');
     await expect(fs.access(output)).rejects.toThrow();
     await fs.rm(dir, { recursive: true });
+  });
+
+  async function buildMarkdown(md: string, sourcePath = "docs/glossary.md"): Promise<GlossaryJson> {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "glossary-build-test-"));
+    try {
+      const input = path.join(dir, "glossary.md");
+      await fs.writeFile(input, md);
+      const output = path.join(dir, "glossary.json");
+      return await build({ input, output, repo: "test", sourcePath });
+    } finally {
+      await fs.rm(dir, { recursive: true });
+    }
+  }
+
+  it("puts the terms above the first section in a section named after the site", async () => {
+    const out = await buildMarkdown("# Site\n\n### Early\n\n## Domain\n\n### Late\n");
+    expect(out.sections).toEqual(["Site", "Domain"]);
+    expect(out.entries.map((e) => [e.term, e.section])).toEqual([
+      ["Early", "Site"],
+      ["Late", "Domain"],
+    ]);
+  });
+
+  it("adds no section when every term has one", async () => {
+    const out = await buildMarkdown("# Site\n\n## Domain\n\n### Term\n");
+    expect(out.sections).toEqual(["Domain"]);
+  });
+
+  it("links to the source at the path it is given", async () => {
+    const blob = "https://github.com/akira-toriyama/test/blob/main";
+    expect((await buildMarkdown("", "docs/glossary.md")).sourceUrl).toBe(
+      `${blob}/docs/glossary.md`,
+    );
+    expect((await buildMarkdown("", "./a b/#1.md")).sourceUrl).toBe(`${blob}/a%20b/%231.md`);
   });
 });
