@@ -41,3 +41,22 @@ jobs:
             --repo wand
           test -s /tmp/glossary.json
           python3 -c "import json,sys; d=json.load(open('/tmp/glossary.json')); assert d['entries'], 'no entries'; print(f'{len(d[\"entries\"])} entries, {len(d[\"diagrams\"])} diagrams')"
+      - name: Smoke-test diagram rendering
+        run: |
+          node packages/builder/bin/glossary-build.mjs \
+            --input packages/builder/fixtures/diagrams.md \
+            --output /tmp/diagrams.json \
+            --repo fixture
+          python3 -c "import json; d=json.load(open('/tmp/diagrams.json'))['diagrams']; assert len(d) == 2, d; print(f'{len(d)} diagrams rendered')"
+      - name: Check that a broken diagram fails the build
+        run: |
+          if node packages/builder/bin/glossary-build.mjs \
+            --input packages/builder/fixtures/broken-diagrams.md \
+            --output /tmp/broken.json \
+            --repo fixture 2> /tmp/broken.log; then
+            echo "::error::the builder exited 0 for a glossary with broken diagrams"
+            exit 1
+          fi
+          cat /tmp/broken.log
+          grep -qF 'diagram 2 (section "Broken arrow")' /tmp/broken.log
+          grep -qF 'diagram 3 (section "Unknown type")' /tmp/broken.log

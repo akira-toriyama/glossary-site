@@ -69,7 +69,7 @@ The glossary is Markdown, with optional YAML frontmatter.
 | `since:: 1.2` | Version label |
 | `deprecated:: true`, or a reason | Deprecated label |
 | `related:: [[A]], [[B]]` | Related entries |
-| `mermaid` code block outside an entry | Diagram in the section's overview; a section without overview text does not show it |
+| `mermaid` code block outside an entry | Diagram in the section's overview; a section without overview text does not show it. A diagram that does not render fails the build |
 
 ## How it works
 
@@ -105,7 +105,8 @@ pnpm run lint     # Biome
 pnpm run build    # type-check and production build
 ```
 
-With `--strict`, the builder exits 3 when a `[[Term]]` link matches no entry.
+The builder exits 1 and writes no output when a mermaid diagram does not render, and its log names each
+diagram that failed. With `--strict`, it exits 3 when a `[[Term]]` link matches no entry.
 
 ## License
 

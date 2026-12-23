@@ -1,6 +1,25 @@
-import { describe, expect, it } from "vitest";
-import { extractTags, findBrokenWikilinks, parseGlossary, slug } from "./build.ts";
+import fs from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
+import {
+  build,
+  DiagramRenderError,
+  extractTags,
+  findBrokenWikilinks,
+  parseGlossary,
+  slug,
+} from "./build.ts";
 import type { GlossaryJson } from "./types.ts";
+
+// Stands in for Chrome: a source that holds "BROKEN" does not render.
+vi.mock("@mermaid-js/mermaid-cli", () => ({
+  run: async (input: string, output: string) => {
+    const source = await fs.readFile(input, "utf8");
+    if (source.includes("BROKEN")) throw new Error(`cannot parse ${source}`);
+    await fs.writeFile(output, "<svg/>");
+  },
+}));
 
 function makeGlossary(
   entries: { term: string; aliases?: string[]; wikilinks?: string[]; tags?: string[] }[],
@@ -369,5 +388,35 @@ describe("findBrokenWikilinks", () => {
       { term: "Caller", wikilinks: ["Aggregate|集約"] },
     ]);
     expect(findBrokenWikilinks(g)).toEqual([]);
+  });
+});
+
+describe("build", () => {
+  it("names every diagram that does not render, and writes no output", async () => {
+    const dir = await fs.mkdtemp(path.join(os.tmpdir(), "glossary-build-test-"));
+    const input = path.join(dir, "glossary.md");
+    const output = path.join(dir, "glossary.json");
+    const diagram = (source: string) => ["```mermaid", source, "```"];
+    await fs.writeFile(
+      input,
+      [
+        "## Flow",
+        ...diagram("BROKEN one"),
+        "## State",
+        ...diagram("fine"),
+        "## Sequence",
+        ...diagram("BROKEN two"),
+      ].join("\n"),
+    );
+
+    const error = await build({ input, output, repo: "test" }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(DiagramRenderError);
+    const { message } = error as DiagramRenderError;
+    expect(message).toContain("2 of 3 diagrams");
+    expect(message).toContain('diagram 1 (section "Flow"): cannot parse BROKEN one');
+    expect(message).toContain('diagram 3 (section "Sequence"): cannot parse BROKEN two');
+    await expect(fs.access(output)).rejects.toThrow();
+    await fs.rm(dir, { recursive: true });
   });
 });
