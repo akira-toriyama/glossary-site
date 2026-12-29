@@ -1,20 +1,14 @@
 # glossary-site
 
+> [!IMPORTANT]
+> This repository is retired: no repository deploys a site with it, and it takes no more changes.
+> The glossary of each repository is in that repository.
+
 Turns a repository's `docs/glossary.md` into a searchable static site on GitHub Pages.
 
 A source repository needs no Node dependencies: a short workflow calls the
 [reusable workflow](.github/workflows/deploy.yml) here, which holds the builder and the viewer.
 Each site shows the terms of one repository; there is no view across repositories.
-
-These repositories deploy a glossary site:
-[canon](https://akira-toriyama.github.io/canon/),
-[chord](https://akira-toriyama.github.io/chord/),
-[dotfiles](https://akira-toriyama.github.io/dotfiles/),
-[facet](https://akira-toriyama.github.io/facet/),
-[glance](https://akira-toriyama.github.io/glance/),
-[perch](https://akira-toriyama.github.io/perch/),
-[swift-toml-edit](https://akira-toriyama.github.io/swift-toml-edit/) and
-[wand](https://akira-toriyama.github.io/wand/).
 
 ## Add a site to a repository
 
